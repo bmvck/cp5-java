@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: mcp-dev-server
+  ai:
+    mcp:
+      server:
+        # Spring AI MCP 1.0.0 + WebMVC expõe apenas transporte SSE (WebMvcSseServerTransportProvider).
+        # Não use protocol: STREAMABLE nesta versão — não há handler em /mcp (404 no Inspector).
+        name: mcp-dev-utility
+        version: 1.0.0
+        type: SYNC
+        instructions: >
+          Servidor MCP com utilitários de consulta à API pública JSONPlaceholder:
+          usuários, posts por usuário e comentários por post.
+        request-timeout: 30s
+
+jsonplaceholder:
+  base-url: https://jsonplaceholder.typicode.com
+  connect-timeout-ms: 5000
+  read-timeout-ms: 10000
+
+server:
+  port: 8080
+
+logging:
+  level:
+    root: INFO
+    org.springframework.ai.mcp: DEBUG

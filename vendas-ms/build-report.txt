@@ -1,0 +1,89 @@
+=== 1. produtos-ms: mvn clean test -q ===
+Working directory: C:\Users\Usuario\Desktop\Fiap Software Engineering\Java Advanced\CP5\produtos-ms
+Exit code: 1
+
+[ERROR] COMPILATION ERROR : 
+[ERROR] /C:/Users/Usuario/Desktop/Fiap Software Engineering/Java Advanced/CP5/produtos-ms/src/main/java/br/com/fiap/produtosms/jobs/OutBoxJob.java:[115,57] incompatible types: cannot infer type-variable(s) R
+    (argument mismatch; invalid method reference
+      method get in interface java.util.Map<K,V> cannot be applied to given types
+        required: java.lang.Object
+        found:    java.lang.Object,java.lang.String
+        reason: actual and formal argument lists differ in length)
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project produtos-ms: Compilation failure
+[ERROR] /C:/Users/Usuario/Desktop/Fiap Software Engineering/Java Advanced/CP5/produtos-ms/src/main/java/br/com/fiap/produtosms/jobs/OutBoxJob.java:[115,57] incompatible types: cannot infer type-variable(s) R
+[ERROR]     (argument mismatch; invalid method reference
+[ERROR]       method get in interface java.util.Map<K,V> cannot be applied to given types
+[ERROR]         required: java.lang.Object
+[ERROR]         found:    java.lang.Object,java.lang.String
+[ERROR]         reason: actual and formal argument lists differ in length)
+[ERROR] 
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+
+=== 2. vendas-ms: mvn clean compile -q -DskipTests ===
+Working directory: C:\Users\Usuario\Desktop\Fiap Software Engineering\Java Advanced\CP5\vendas-ms
+JAVA_HOME at build time: C:\Program Files\Java\jdk-17
+Exit code: 1
+
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project vendas-ms: Fatal error compiling: error: release version 21 not supported -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
+
+=== 3. JDK 21 / JAVA_HOME retry ===
+Observation: vendas-ms requires Java release 21; current JAVA_HOME points to JDK 17.
+Search performed: C:\Program Files\Java contains only jdk-17. No Eclipse Adoptium folder.
+PATH java: C:\Program Files\Common Files\Oracle\Java\javapath\java.exe (reports as Java 17).
+Retry with JAVA_HOME for JDK 21: NOT RUN - JDK 21 installation not found on this machine in common locations.
+
+
+========== Build Report Append ==========
+Data (UTC-3): 2026-05-10 ~18:12-18:18
+
+Resumo da execucao solicitada:
+1) mvn produtos-ms clean test: BUILD SUCCESS (Tests run: 1, Failures: 0)
+2) mvn vendas-ms clean compile -DskipTests: BUILD SUCCESS
+3) docker compose up -d mysql zipkin activemq: exit 0 (containers vendas-ms-mysql-1, zipkin, activemq iniciados)
+4) Aguardou ~25s; docker exec vendas-ms-mysql-1 mysql ... CREATE DATABASE produtosdb: OK (warning senha na CLI)
+5) produtos-ms em background: primeira tentativa Start-Job (ID 1) nao persistiu entre sessoes do shell; segunda Start-Process mvn.cmd + 45s -> conexao recusada em 8082; spring-boot:run iniciado em sessao background do ambiente (PID java 24120) -> Tomcat na porta 8082 OK apos ~7s.
+6) POST http://localhost:8082/api/produtos: primeiro POST (curl inline no PowerShell) -> HTTP 400 JSON parse error (escape incorreto). POST com body em arquivo JSON -> HTTP 500; causa raiz no servidor: SQL Error 1366 ao inserir em outbox_event (Incorrect string value for column id / charset).
+7) GET http://localhost:8082/actuator/health: HTTP 200; status UP (db, diskSpace, jms, ping, ssl).
+
+Docker/portas: sem falha no compose; porta 8082 ocupada apenas apos Spring Boot OK.
+
+
+========== Build Report Append ==========
+Data (UTC): 2026-05-10 (sessao integracao produtos-ms)
+
+1) Docker Compose (vendas-ms\compose.yaml): docker compose up -d mysql zipkin activemq
+   - Exit code: 0
+   - Stdout: Container vendas-ms-zipkin-1 Running; vendas-ms-activemq-1 Running; vendas-ms-mysql-1 Running
+
+2) Flyway via Maven CLI: mvn -f produtos-ms/pom.xml -q flyway:migrate
+   - Exit code: 1
+   - Erro: Unable to connect to the database. Configure the url, user and password! (plugin flyway-maven-plugin sem datasource no POM; migracoes aplicadas pelo Spring Boot ao subir)
+
+3) Migracao Flyway V4:
+   - Estado inicial (antes do restart): apenas V1,V2,V3 em produtosdb.flyway_schema_history
+   - Apos encerrar processo na porta 8082 e subir novamente mvnw.cmd spring-boot:run -q: V4 ix_outbox_event_id_uuid_binary aplicada com success=1
+
+4) produtos-ms em background:
+   - Start-Process mvnw.cmd spring-boot:run -q (WorkingDirectory produtos-ms); logs: produtos-ms\target\spring-boot-run.out / .err
+   - Aguardo ate 90s: READY on 8082 (~25s na execucao)
+
+5) HTTP API (Invoke-WebRequest, JSON UTF-8 application/json):
+   - POST http://localhost:8082/api/produtos (nome, descricao, preco, categoria): HTTP 201
+     Body resposta (JSON): produto criado com id UUID (ex.: 3f0b3a36-9a17-4927-92b3-f548f5d81e11), preco 3499.9
+   - GET  http://localhost:8082/api/produtos: HTTP 200
+     Body: array JSON com 1 item (mesmo produto)
+
+Observacao: console PowerShell pode exibir caracteres acentuados da resposta com codificacao incorreta; os codigos HTTP e o JSON retornado pelo servidor estao corretos.
+
